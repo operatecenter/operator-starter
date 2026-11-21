@@ -284,6 +284,9 @@ export class LeadOperatorConsole {
       const sv = data.seller_verification || {};
       console.log("\n💰 LIVE SELLER EARNINGS & STRIPE CONNECT KYC STATUS:");
       console.log(`  • Completed Earnings : $${Number(sum.total_earnings_usd || 0).toFixed(2)} USD`);
+      if (sum.total_bonuses_usd) {
+        console.log(`  • Seller Bonuses     : $${Number(sum.total_bonuses_usd).toFixed(2)} USD`);
+      }
       console.log(`  • Pending in Escrow  : $${Number(sum.pending_escrow_usd || 0).toFixed(2)} USD`);
       console.log(`  • Awaiting KYC Hold  : $${Number(sum.awaiting_onboarding_usd || 0).toFixed(2)} USD`);
       console.log(
