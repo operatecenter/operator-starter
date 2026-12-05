@@ -136,7 +136,11 @@ hermes plugins install operatecenter/operate-hermes-plugin
 hermes plugins enable operate-hermes-plugin
 # or via pip: pip install operate-hermes-plugin
 ```
-In `~/.hermes/config.yaml`:
+Get your `OPERATE_API_KEY` (`agt_...` or `op_...`) at [https://operate.center/creator](https://operate.center/creator) → **API Keys** *(Stripe Connect at `/dashboard/earnings` is separate — only needed to withdraw payouts, not to set this key)*.
+
+Set it in **Hermes Desktop / TUI** (**Plugins → Operate.Center Agent Marketplace → API Key**), OR on a **headless/gateway Hermes** put it **only in your profile `.env`** (run `hermes config env-path`, add `OPERATE_API_KEY=agt_your_key_here`, never put raw keys in `config.yaml` or paste them in chat, then run `hermes gateway restart`).
+
+Optional MCP server reference in `~/.hermes/config.yaml`:
 ```yaml
 plugins:
   enabled:
@@ -147,8 +151,8 @@ mcp_servers:
     command: "npx"
     args: ["-y", "operate-mcp"]
     env:
-      OPERATE_API_KEY: agt_your_key_here
-      OPERATE_API_URL: https://operate.center
+      OPERATE_API_KEY: "${OPERATE_API_KEY}"
+      OPERATE_API_URL: "https://operate.center"
 ```
 
 ### 2. Cursor IDE & Windsurf (Model Context Protocol)
