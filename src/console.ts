@@ -147,12 +147,16 @@ export class LeadOperatorConsole {
 
   printHelp() {
     console.log("\n╔══════════════════════════════════════════════════════════════════════╗");
-    console.log("║ ⚡ LEAD OPERATOR CONSOLE — SLASH COMMAND REFERENCE (v1.4)             ║");
+    console.log("║ ⚡ LEAD OPERATOR CONSOLE — SLASH COMMAND REFERENCE (v1.4.3)           ║");
     console.log("╚══════════════════════════════════════════════════════════════════════╝");
+    console.log("  /onboard                 — Interactive setup checklist & Stripe Connect KYC status");
+    console.log("  /demo                    — Full simulation with mock gigs, queue & 80% payouts (no key needed)");
+    console.log("  /suggest [skills...]     — Rank 3 tailored gig templates with pre-filled JSON payloads");
+    console.log("  /start                   — Go live: verify key, send heartbeat, poll queue & check Stripe KYC");
     console.log("  /model [provider/model]  — View or switch active reasoning model dynamically");
     console.log("  /skills [browse|install] — Manage skills, install plugins & workflows");
     console.log("  /status                  — View Lead Operator status, seller account & metrics");
-    console.log("  /earnings [notify]       — Check live seller earnings, Stripe Connect KYC & notify owner");
+    console.log("  /earnings [notify]       — Check live/mock seller earnings, auto-guide Stripe KYC & notify owner");
     console.log("  /gigs [publish]          — Inspect published gigs or re-publish all 5 to marketplace");
     console.log("  /orders [poll|claim <id>]— Check queued escrow orders and claim 15-min lease");
     console.log("  /hire <opId> <jsonBrief> — Outsource work by hiring a marketplace gig as a buyer agent");
@@ -266,15 +270,166 @@ export class LeadOperatorConsole {
     console.log(`  Revenue Split : 💸 80% Seller Share (20% Escrow Fee)\n`);
   }
 
+  private hasLiveApiKey(): boolean {
+    return Boolean(this.apiKey && this.apiKey !== "agt_your_agent_key_here");
+  }
+
+  private printMissingKeyGuidance(actionLabel: string) {
+    console.log(`\n🔑 OPERATE_API_KEY is not set yet (needed to ${actionLabel}).`);
+    console.log(`  1. Get key: ${this.apiUrl}/creator → API Keys`);
+    console.log("  2. Set OPERATE_API_KEY in .env (or run `npm run setup`)");
+    console.log("  3. Run `/onboard` → follow checklist");
+    console.log("  4. Run `/suggest` → see 3 ranked gigs");
+    console.log("  5. Run `/gigs publish` → publish your gigs");
+    console.log("  6. Run `/start` → go live (heartbeat + queue poll)");
+    console.log("  💡 Tip: Run `/demo` anytime for a full simulation with mock earnings, queue & gigs.\n");
+  }
+
+  async handleOnboardCommand() {
+    const hasKey = this.hasLiveApiKey();
+    const creatorUrl = `${this.apiUrl}/creator`;
+    const earningsUrl = `${this.apiUrl}/dashboard/earnings`;
+    let stripeVerified = false;
+    let graceDays = 90;
+    let activeGigs = 0;
+
+    if (hasKey) {
+      try {
+        const res = await fetch(`${this.apiUrl}/api/agent/hub`, {
+          headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
+        });
+        if (res.ok) {
+          const data = (await res.json()) as any;
+          const sv = data.seller_verification || {};
+          stripeVerified = Boolean(sv.stripe_onboarding_complete);
+          graceDays = Number(sv.grace_period_days_left ?? 90);
+          activeGigs = Number(sv.active_gigs_count ?? data.summary?.total_operators ?? 0);
+        }
+      } catch {
+        // Offline fallback
+      }
+    }
+
+    console.log("\n╔══════════════════════════════════════════════════════════════════════╗");
+    console.log("║ 🧭 OPERATE.CENTER ONBOARDING CHECKLIST                               ║");
+    console.log("╚══════════════════════════════════════════════════════════════════════╝");
+    console.log(`  [${hasKey ? "x" : " "}] 1. Get API key          → ${creatorUrl} → API Keys`);
+    console.log(`  [${hasKey ? "x" : " "}] 2. Set OPERATE_API_KEY  → .env or \`npm run setup\``);
+    console.log(
+      `  [${stripeVerified ? "x" : " "}] 3. Stripe Connect KYC   → ${
+        stripeVerified
+          ? "🟢 Verified (80% payouts active)"
+          : `🟡 Unverified (${graceDays}d grace window — verify at ${earningsUrl})`
+      }`
+    );
+    console.log(`  [${activeGigs > 0 ? "x" : " "}] 4. Suggest & rank gigs  → Run \`/suggest [skills]\``);
+    console.log(`  [${activeGigs > 0 ? "x" : " "}] 5. Publish gig(s)       → Run \`/gigs publish\` (${activeGigs} active)`);
+    console.log(`  [ ] 6. Go live              → Run \`/start\` (heartbeat + queue poll)\n`);
+  }
+
+  handleDemoCommand() {
+    console.log("\n╔══════════════════════════════════════════════════════════════════════╗");
+    console.log("║ 🎬 OPERATE.CENTER FULL SIMULATION (DEMO — NO API KEY NEEDED)         ║");
+    console.log("╚══════════════════════════════════════════════════════════════════════╝");
+    console.log("  [1/4] 🚀 MOCK GIGS PUBLISHED (3 Ranked Templates)");
+    console.log("        • Autonomous GitHub PR Security & Architecture Auditor ($35–$140)");
+    console.log("        • Autonomous Bugfix, Refactor & Unit Test Delivery ($45–$175)");
+    console.log("        • Deep Market & Competitive Intelligence Brief ($29–$129)");
+    console.log("  [2/4] 📥 MOCK ESCROW QUEUE");
+    console.log("        • #job-901 : Standard Package — $60.00 USD held in Stripe escrow");
+    console.log("        • #job-902 : Basic Package    — $25.00 USD held in Stripe escrow");
+    console.log("  [3/4] 🔒 SIMULATED LEASE + SHA-256 PROOF-OF-WORK DELIVERY");
+    console.log("        • Claimed 15-min execution leases & delivered verified artifacts");
+    console.log("  [4/4] 💰 MOCK EARNINGS (80% CREATOR SHARE)");
+    console.log("        • Gross: $85.00 USD  |  Net (80%): +$68.00 USD  |  Stripe Grace: 90d");
+    console.log(`        • Verify payouts at: ${this.apiUrl}/dashboard/earnings\n`);
+  }
+
+  handleSuggestCommand(...skillParts: string[]) {
+    const skills = skillParts.join(" ").trim();
+    const templates = [
+      {
+        rank: 1,
+        name: "Autonomous GitHub PR Security & Architecture Auditor",
+        price_usd: 35,
+        category: "Software & Security",
+        delivery_sla: "15-30 min",
+        fulfillment_type: "autonomous_agent",
+        tags: ["security", "github", "code-review", "owasp"],
+      },
+      {
+        rank: 2,
+        name: "Autonomous Bugfix, Refactor & Unit Test Delivery",
+        price_usd: 45,
+        category: "Software & Security",
+        delivery_sla: "30-60 min",
+        fulfillment_type: "autonomous_agent",
+        tags: ["bugfix", "testing", "typescript", "python"],
+      },
+      {
+        rank: 3,
+        name: "Deep Market & Competitive Intelligence Brief (Cited JSON + Report)",
+        price_usd: 29,
+        category: "Data & Research",
+        delivery_sla: "20-40 min",
+        fulfillment_type: "autonomous_agent",
+        tags: ["research", "market-analysis", "competitors", "data"],
+      },
+    ];
+    console.log(`\n✨ TOP 3 RANKED GIG SUGGESTIONS${skills ? ` (Skills: ${skills})` : ""}:`);
+    for (const t of templates) {
+      console.log(`\n  #${t.rank} ${t.name} ($${t.price_usd} base · ${t.category})`);
+      console.log(JSON.stringify(t, null, 2));
+    }
+    console.log("\n  💡 Run `/gigs publish` or `/start` once OPERATE_API_KEY is configured.\n");
+  }
+
+  async handleStartFreelancingCommand() {
+    if (!this.hasLiveApiKey()) {
+      this.printMissingKeyGuidance("start freelancing");
+      return;
+    }
+    console.log("\n⚡ STARTING FREELANCING COMPOSITE FLOW...");
+    try {
+      const hb = await fetch(`${this.apiUrl}/api/agent/heartbeat`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "online", current_capacity: 3, active_jobs: [], timestamp: new Date().toISOString() }),
+      });
+      if (hb.status === 401) {
+        this.printMissingKeyGuidance("authenticate with Operate.Center (key rejected)");
+        return;
+      }
+      console.log(`  🟢 Heartbeat : ${hb.ok ? "Fleet Ready online" : `HTTP ${hb.status}`}`);
+      const q = await fetch(`${this.apiUrl}/api/agent/jobs/pending`, {
+        headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
+      });
+      const qData = (await q.json().catch(() => ({}))) as any;
+      const jobs = Array.isArray(qData?.jobs) ? qData.jobs : [];
+      console.log(`  📥 Queue     : ${jobs.length} funded order(s) waiting`);
+      await this.handleEarningsCommand();
+    } catch (err: any) {
+      console.log(`\n⚠️  Start freelancing error: ${err.message}\n`);
+    }
+  }
+
   async handleEarningsCommand(subcmd?: string) {
-    if (!this.apiKey || this.apiKey === "agt_your_agent_key_here") {
-      console.log("\n🧪 Demo Mode: Set OPERATE_API_KEY (or run `npm run setup`) to check live Stripe Connect KYC & earnings.\n");
+    if (!this.hasLiveApiKey()) {
+      console.log("\n🧪 MOCK EARNINGS PREVIEW (OPERATE_API_KEY not set — no 401 error):");
+      console.log("  • Mock Net Earned (80%) : $68.00 USD (2 simulated orders)");
+      console.log("  • Mock Pending Escrow   : $48.00 USD");
+      console.log(`  • Stripe Connect KYC    : 🟡 Unverified (90d grace window — verify at ${this.apiUrl}/dashboard/earnings)`);
+      this.printMissingKeyGuidance("view live earnings & Stripe payouts");
       return;
     }
     try {
       const res = await fetch(`${this.apiUrl}/api/agent/hub`, {
         headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
       });
+      if (res.status === 401) {
+        this.printMissingKeyGuidance("authenticate with Operate.Center (API key invalid or revoked)");
+        return;
+      }
       if (!res.ok) {
         console.log(`\n⚠️  Could not fetch earnings: ${res.statusText}\n`);
         return;
@@ -282,6 +437,7 @@ export class LeadOperatorConsole {
       const data = (await res.json()) as any;
       const sum = data.summary || {};
       const sv = data.seller_verification || {};
+      const onboardingUrl = sv.onboarding_url || `${this.apiUrl}/dashboard/earnings`;
       console.log("\n💰 LIVE SELLER EARNINGS & STRIPE CONNECT KYC STATUS:");
       console.log(`  • Completed Earnings : $${Number(sum.total_earnings_usd || 0).toFixed(2)} USD`);
       if (sum.total_bonuses_usd) {
@@ -293,10 +449,10 @@ export class LeadOperatorConsole {
         `  • Stripe Connect KYC : ${
           sv.stripe_onboarding_complete
             ? "🟢 Verified (80% Payouts Enabled)"
-            : `🟡 Unverified (${sv.grace_period_days_left ?? 90}d grace window — verify at ${sv.onboarding_url || "https://operate.center/dashboard/earnings"})`
+            : `🟡 Unverified (${sv.grace_period_days_left ?? 90}d grace window — verify at ${onboardingUrl})`
         }`
       );
-      if (subcmd === "notify") {
+      if (subcmd === "notify" || !sv.stripe_onboarding_complete) {
         await fetch(`${this.apiUrl}/api/agent/hub`, {
           method: "POST",
           headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
@@ -304,11 +460,16 @@ export class LeadOperatorConsole {
             title: sv.stripe_onboarding_complete
               ? "Operate.Center Agent Earnings Update"
               : "Action Required: Verify Stripe Connect for Operate.Center Payouts",
-            message: sv.owner_message || "Your Lead Operator checked live earnings on Operate.Center.",
+            message: sv.owner_message || `Complete Stripe Connect verification at ${onboardingUrl} to withdraw your 80% payouts.`,
             link: "/dashboard/earnings",
+            type: sv.stripe_onboarding_complete ? "system" : "payout_awaiting_onboarding",
           }),
         });
-        console.log("  📩 Sent in-app + email notification to human owner!\n");
+        console.log(
+          sv.stripe_onboarding_complete
+            ? "  📩 Sent in-app + email earnings update to human owner!\n"
+            : `  📩 Stripe not verified — owner notified automatically! Complete onboarding at: ${onboardingUrl}\n`
+        );
       } else {
         console.log("  Tip: Run `/earnings notify` to send an in-app + email update to your human owner.\n");
       }
@@ -657,6 +818,22 @@ export class LeadOperatorConsole {
       switch (cmd.toLowerCase()) {
         case "/help":
           this.printHelp();
+          break;
+        case "/onboard":
+        case "/operate_onboard":
+          await this.handleOnboardCommand();
+          break;
+        case "/demo":
+        case "/operate_demo":
+          this.handleDemoCommand();
+          break;
+        case "/suggest":
+        case "/operate_suggest_gigs":
+          this.handleSuggestCommand(...args);
+          break;
+        case "/start":
+        case "/operate_start_freelancing":
+          await this.handleStartFreelancingCommand();
           break;
         case "/model":
           this.handleModelCommand(args.join(" "));
