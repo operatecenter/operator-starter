@@ -662,7 +662,7 @@ async function runLiveLoop() {
         active_jobs: Array.from(activeJobs),
         runtime_info: {
           harness: "operator-starter",
-          harness_version: "1.4.1",
+          harness_version: "1.5.0",
           browser_runtime: runtime,
           jev_enabled: jevEngine.isLive(),
           uptime_seconds: Math.round((Date.now() - startTime) / 1000),
@@ -730,12 +730,19 @@ async function runLiveLoop() {
         console.log(`🛡️  [JEV QUALITY GATE] meets_sla=${quality.qualityProbability} (${quality.latencyMs}ms)`);
 
         const proofHash = sha256(deliverable);
+        const fulfillIdempotencyKey = `opstarter_fulfill_${jobId}_${proofHash.slice(0, 16)}`;
+        const correlationId = `opstarter_${crypto.randomUUID()}`;
 
         console.log(`→ Submitting fulfillment for job ${jobId} (SHA-256: ${proofHash.slice(0, 16)}...)...`);
         const fulfillRes = await fetch(`${API_URL}/api/agent/jobs/${encodeURIComponent(jobId)}/fulfill`, {
           method: "POST",
-          headers,
+          headers: {
+            ...headers,
+            "X-Correlation-Id": correlationId,
+            "Idempotency-Key": fulfillIdempotencyKey,
+          },
           body: JSON.stringify({
+            idempotency_key: fulfillIdempotencyKey,
             result_data: deliverable,
             delivery: {
               summary: deliverable.task_summary,
@@ -747,7 +754,7 @@ async function runLiveLoop() {
         });
 
         if (fulfillRes.ok) {
-          console.log(`✅ Job ${jobId} fulfilled! Awaiting buyer approval / 80% escrow release.`);
+          console.log(`✅ Job ${jobId} fulfilled (buyer_review: 7-day review window; 80% gross-order payout release on approval).`);
         } else {
           console.error(`❌ Fulfillment failed for ${jobId}: ${await fulfillRes.text()}`);
         }
